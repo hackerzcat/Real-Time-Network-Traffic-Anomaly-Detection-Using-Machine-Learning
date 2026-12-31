@@ -9,13 +9,7 @@ traffic_sniffer/
 ├── requirements.txt             # Python dependencies
 ├── PROJECT_STRUCTURE.md         # Repository directory layout
 ├── README.md                    # Main documentation and execution screenshots
-├── tests/
-│   └── test_pipeline.py         # Unit & socket integration tests (synthetic + mocked interfaces)
-├── .github/
-│   └── workflows/
-│       └── ci.yml               # GitHub Actions workflow for syntax, ML training/eval, and pytest
 ├── screenshots/                 # Execution screenshots
-├── models/                      # Saved Joblib model artifacts (gitignored)
 └── captured_data/               # Live TShark CSV captures (gitignored)
 ```
 
