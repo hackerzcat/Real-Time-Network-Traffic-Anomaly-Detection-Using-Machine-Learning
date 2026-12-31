@@ -665,6 +665,11 @@ def snifftraffic(
 
 if __name__ == "__main__":
     try:
+        if not sys.platform.startswith("linux"):
+            raise RuntimeError(
+                "traffic_sniffer is supported on Linux only (requires /sys/class/net, Nmap, and TShark)."
+            )
+
         selected_interface = getinter(require_wifi=True)
         ipv4_addr, target_subnet = get_interface_ipv4_and_subnet(selected_interface)
 
