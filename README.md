@@ -41,7 +41,7 @@ Model sanity check, TCP socket listener startup, real-time JSON anomaly detectio
 
 ## Architecture Overview
 
-The project consists of three cooperating Python modules (see [Project Structure](project_structure.md) for the directory layout):
+The project consists of three cooperating Python modules (see [Project Structure](Project_Structure.md) for the directory layout):
 
 1. **`sniffer.py`** (Linux Network Sniffer & Capture Client)
    - Enumerates all available network interfaces using `netifaces` and Linux kernel interfaces (`/sys/class/net/<iface>/wireless`, `phy80211`, `device/uevent`, `/proc/net/wireless`, `iw` and `iwconfig`).
