@@ -1,35 +1,23 @@
 # traffic_sniffer
 
-A **Linux-only** network traffic sniffer and real-time anomaly detection system that combines **Nmap** subnet discovery, **TShark** live packet capture, **5-second time-window feature engineering**, and an unsupervised **Isolation Forest** machine learning model communicating over **TCP sockets** using **JSON**.
-
----
-
-## Table of Contents
-- [Architecture Overview](#architecture-overview)
-- [Key Features](#key-features)
-- [Project Structure](#project-structure)
-- [Time-Window Feature Engineering](#time-window-feature-engineering)
-- [Prerequisites & Installation (Linux)](#prerequisites--installation-linux)
-- [Usage](#usage)
-- [Automated Testing & CI](#automated-testing--ci)
-- [Screenshots](#screenshots)
+A **Linux-only** network traffic sniffer and real-time anomaly detection system that combines **Nmap** subnet discovery, **TShark** live packet capture, **5-second time-window aggregation**, and an unsupervised **Isolation Forest** machine learning model communicating over **TCP sockets** using **JSON**.
 
 ---
 
 ## Architecture Overview
 
-The project consists of three cooperating Python modules:
+The project consists of three cooperating Python modules (see [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) for the directory layout):
 
 1. **`sniffer.py`** (Linux Network Sniffer & Capture Client)
    - Enumerates all available network interfaces using `netifaces` and Linux kernel interfaces (`/sys/class/net/<iface>/wireless`, `phy80211`, `device/uevent`, `/proc/net/wireless`, `iw`, and `iwconfig`).
    - Distinguishes **Wi-Fi (Wireless)**, **Ethernet**, **Loopback**, and **Virtual/Other** interfaces without hardcoding `wlan0` (supporting `wlan1`, `wlx...`, `wlp...`, etc.).
    - Presents an interactive numbered selection menu, validates interface state and IPv4 configuration, requires explicit user confirmation, and never silently falls back to Ethernet if Wi-Fi selection fails.
    - Calculates the interface's IPv4 CIDR subnet, runs an **Nmap** scan (`-sS -T4`, falling back to `-sT -T4` if unprivileged), and launches **TShark** on the same confirmed interface with optional interactive capture filters.
-   - Buffers captured packets into **5-second time windows** via `TimeWindowAggregator`, extracts 14 numerical features, saves raw capture output to `captured_data/capture-<timestamp>.csv`, and streams window feature JSON payloads over a TCP socket to the ML detector.
+   - Buffers captured packets into **5-second time windows**, saves raw capture output to `captured_data/capture-<timestamp>.csv`, and streams extracted window feature JSON payloads over a TCP socket to the ML detector.
 
 2. **`features.py`** (Shared Time-Window Feature Extractor)
    - Defines `PacketRecord`, `extract_window_features()`, and `TimeWindowAggregator`.
-   - Guarantees **100% identical feature extraction** for both synthetic training/evaluation data and live TShark packet streams.
+   - Guarantees identical feature extraction for both synthetic training/evaluation data and live TShark packet streams.
 
 3. **`ml_detector.py`** (Isolation Forest Training, Evaluation & Real-Time Socket Server)
    - Generates synthetic **normal** traffic (web browsing over HTTP/HTTPS, DNS queries, background UDP/QUIC/NTP) and synthetic **anomalous** traffic (high-rate bursts, port-scan patterns, ICMP/UDP floods, bulk/jumbo transfers) without using real traffic for initial training.
@@ -51,58 +39,19 @@ The project consists of three cooperating Python modules:
 
 ---
 
-## Project Structure
+## Prerequisites & Installation
 
-```text
-traffic_sniffer/
-├── features.py                  # Shared 5-second window feature extraction & PacketRecord
-├── sniffer.py                   # Linux sniffer: interface selection, Nmap scan, TShark capture, socket client
-├── ml_detector.py               # Synthetic data generator, Isolation Forest trainer/evaluator, Joblib & TCP server
-├── requirements.txt             # Python dependencies
-├── tests/
-│   └── test_pipeline.py         # Unit & socket integration tests (synthetic + mocked interfaces)
-├── .github/
-│   └── workflows/
-│       └── ci.yml               # GitHub Actions workflow for syntax, ML training/eval, and pytest
-├── screenshots/                 # Execution screenshots
-├── models/                      # Saved Joblib model artifacts (gitignored)
-└── captured_data/               # Live TShark CSV captures (gitignored)
-```
+### Supported Operating System
+- **Linux** (Ubuntu / Debian-based distributions recommended; requires Linux `/sys/class/net` wireless detection, `nmap`, and `tshark`).
 
----
-
-## Time-Window Feature Engineering
-
-Each 5-second window is converted into the following 14 numerical features in `features.py`:
-
-| Feature | Description |
-|---|---|
-| `total_packets` | Total number of packets captured in the window |
-| `total_bytes` | Total bytes transferred across all packets in the window |
-| `packets_per_sec` | Packet rate (`total_packets / window_seconds`) |
-| `bytes_per_sec` | Byte rate (`total_bytes / window_seconds`) |
-| `avg_packet_size` | Mean packet size in bytes |
-| `max_packet_size` | Maximum packet size in bytes |
-| `min_packet_size` | Minimum packet size in bytes |
-| `tcp_count` | Count of TCP-based packets (TCP, HTTP, HTTPS, SSH, etc.) |
-| `udp_count` | Count of UDP-based packets (UDP, DNS, QUIC, NTP, etc.) |
-| `icmp_count` | Count of ICMP / ICMPv6 packets |
-| `unique_src_ips` | Number of distinct source IP addresses |
-| `unique_dst_ips` | Number of distinct destination IP addresses |
-| `unique_dst_ports` | Number of distinct destination ports |
-| `new_conn_freq` | Unique `(src_ip, dst_ip, dst_port, transport)` flows per second |
-
----
-
-## Prerequisites & Installation (Linux)
-
-1. **Install system tools (Debian/Ubuntu):**
+### Installation Steps
+1. **Install required Linux system packages:**
    ```bash
    sudo apt-get update
    sudo apt-get install -y python3 python3-pip python3-venv nmap tshark iw wireless-tools
    ```
 
-2. **Create a virtual environment and install Python dependencies:**
+2. **Create a Python virtual environment and install dependencies:**
    ```bash
    python3 -m venv .venv
    source .venv/bin/activate
@@ -111,7 +60,7 @@ Each 5-second window is converted into the following 14 numerical features in `f
 
 ---
 
-## Usage
+## Training and Running the Detector and Sniffer
 
 ### 1. Train and Evaluate the Isolation Forest Model
 Generates synthetic normal and anomalous traffic windows, trains the Isolation Forest model, evaluates it on a separate synthetic test set, and saves it to `models/isolation_forest_model.joblib`:
@@ -139,38 +88,24 @@ Follow the interactive prompts to:
 
 ---
 
-## Automated Testing & CI
-
-Run the non-hardware-dependent unit and socket integration tests:
-```bash
-python3 -m pytest -v tests/test_pipeline.py
-```
-GitHub Actions (`.github/workflows/ci.yml`) automatically runs Python syntax validation, synthetic Isolation Forest training/evaluation, and `pytest` on `ubuntu-latest`.
-
----
-
 ## Screenshots
 
-### 1. Interface Detection & Nmap Subnet Scan
+### 1. Running the Network Sniffer (`sniffer.py`)
+Interface detection, Nmap subnet scanning, interactive capture filter selection, live TShark packet capture, and CSV export on exit:
+
 ![Interface Detection and Nmap Scan](screenshots/01_nmap_interface_scan.jpg)
-
-### 2. Nmap Port Scan Results & Interactive Capture Filter Menu
 ![Nmap Results and Filter Menu](screenshots/02_nmap_results_and_filter_menu.png)
-
-### 3. Live TShark Packet Capture
 ![Live TShark Packet Capture](screenshots/03_tshark_live_capture.png)
-
-### 4. TShark Capture Completion & Saved CSV Output
 ![TShark Capture Saved](screenshots/04_tshark_capture_saved.png)
 
-### 5. Synthetic Anomaly Traffic Injection Test
+### 2. Injecting Test Anomaly Traffic (`anomaly.py`)
+Sending synthetic anomalous Layer 2 payloads over the selected wireless interface to verify real-time detection:
+
 ![Anomaly Traffic Generator](screenshots/05_anomaly_traffic_generator.png)
 
-### 6. ML Detector Startup, Sanity Check & Initial Anomaly Detection
+### 3. Running the ML Anomaly Detector (`ml_detector.py`)
+Model sanity check, TCP socket listener startup, real-time JSON anomaly detection (payload lengths 300 and 5), and clean shutdown:
+
 ![ML Detector Listening](screenshots/06_ml_detector_listening.png)
-
-### 7. ML Anomaly Detection Output (Payload Length 300)
 ![ML Anomaly Detection Length 300](screenshots/07_ml_anomaly_detection_len300.png)
-
-### 8. ML Anomaly Detection Output (Payload Length 5) & Clean Shutdown
 ![ML Anomaly Detection Length 5 and Shutdown](screenshots/08_ml_anomaly_detection_len5_shutdown.png)
