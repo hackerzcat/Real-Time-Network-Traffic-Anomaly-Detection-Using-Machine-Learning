@@ -17,7 +17,7 @@ A **Linux-based** network traffic sniffer and real-time anomaly detection system
 
 ## Architecture Overview
 
-The project consists of three cooperating Python modules (see [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) for the directory layout):
+The project consists of three cooperating Python modules (see [Project Structure](project_structure.md) for the directory layout):
 
 1. **`sniffer.py`** (Linux Network Sniffer & Capture Client)
    - Enumerates all available network interfaces using `netifaces` and Linux kernel interfaces (`/sys/class/net/<iface>/wireless`, `phy80211`, `device/uevent`, `/proc/net/wireless`, `iw`, and `iwconfig`).
