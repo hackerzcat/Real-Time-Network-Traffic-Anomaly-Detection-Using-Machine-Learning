@@ -1,6 +1,17 @@
-# traffic_sniffer
+# Real-Time Network Traffic Anomaly Detection Using Machine Learning
 
-A **Linux-only** network traffic sniffer and real-time anomaly detection system that combines **Nmap** subnet discovery, **TShark** live packet capture, **5-second time-window aggregation**, and an unsupervised **Isolation Forest** machine learning model communicating over **TCP sockets** using **JSON**.
+A **Linux-based** network traffic sniffer and real-time anomaly detection system that combines **Nmap** subnet discovery, **TShark** live packet capture, **5-second time-window aggregation**, and an unsupervised **Isolation Forest** machine learning model communicating over **TCP sockets** using **JSON**.
+
+---
+
+## Overview
+
+**Real-Time Network Traffic Anomaly Detector** is an end-to-end Linux network monitoring and real-time anomaly detection system that combines active network discovery, live packet capture, time-windowed feature engineering, and unsupervised machine learning:
+
+- **Targeted Wireless Discovery & Capture**: On Linux, the sniffer inspects kernel network metadata (`/sys/class/net/<interface>/wireless`, `phy80211`, `/proc/net/wireless`, and `iw`/`iwconfig`) to clearly distinguish wireless interfaces (including `wlan1`, `wlx...`, etc.) from Ethernet and virtual adapters. After manual selection and confirmation, it computes the interface's IPv4 subnet, scans active hosts and open ports with **Nmap**, and starts **TShark** packet capture on that same interface with optional protocol, port, and IP filters.
+- **Why 5-Second Time-Window Aggregation**: Classifying individual packets in isolation often produces noisy predictions because a single packet lacks behavioral context. Instead, this system groups captured packets into **5-second time windows** and computes aggregate statistics—such as packet rate, byte rate, packet size distribution, protocol counts (TCP/UDP/ICMP), unique source/destination IPs, unique destination ports, and new connection frequency—so both synthetic training and live inference operate on the exact same behavioral representation.
+- **Real-Time Socket Streaming & Unsupervised Detection**: As each 5-second window closes, the sniffer serializes the extracted features as **JSON** and streams them over a **TCP socket** to the ML detector server. The detector loads a **Joblib**-persisted **Isolation Forest** pipeline (trained on synthetic normal and anomalous traffic windows) and outputs real-time classifications (`1` for Normal, `-1` for Anomalous) along with anomaly scores.
+- **Practical Interpretation & Testing**: Anomalous predictions (`-1`) highlight statistical deviations from normal traffic baselines—which may stem from legitimate traffic spikes, software updates, backups, unusual application activity, or potentially malicious behavior. The included `anomaly.py` utility lets you inject controlled Layer 2 test traffic on Linux to verify the full capture-to-detection pipeline end to end.
 
 ---
 
@@ -26,6 +37,10 @@ The project consists of three cooperating Python modules (see [PROJECT_STRUCTURE
    - Persists and reloads the trained model via **Joblib** (`models/isolation_forest_model.joblib`).
    - Runs a TCP socket server (`--serve`) that receives JSON window features (or raw packet JSON) from `sniffer.py` and prints real-time anomaly predictions and scores.
    - Explicitly notes that an anomaly (`-1`) indicates a statistical deviation from baseline traffic—which can be caused by legitimate traffic spikes, software updates, backups, unusual application behavior, or potentially malicious activity.
+
+4. **`anomaly.py`** (Layer 2 Test Anomaly Generator)
+   - Uses `getinter()` from `sniffer.py` (or `-i <interface>`) to select the Linux wireless interface and resolve its IPv4 address.
+   - Injects 10 Layer 2 TCP packets via Scapy (`sendp`) with anomalous payload lengths of `5` or `300` bytes (`b"X" * length`) at 1-second intervals so you can verify live capture and ML detection end-to-end.
 
 ---
 
@@ -85,6 +100,16 @@ Follow the interactive prompts to:
 3. Optionally configure TShark service/port/IP capture filters.
 4. Observe live packet capture and 5-second window transmissions to `ml_detector.py`.
 5. Press `Ctrl+C` to flush the final window, save the CSV capture, and exit cleanly.
+
+### 4. Inject Test Anomaly Traffic (Optional)
+While `ml_detector.py --serve` and `sniffer.py` are running, run `anomaly.py` in a third terminal to send 10 Layer 2 test packets over the selected interface:
+```bash
+sudo -E .venv/bin/python3 anomaly.py
+```
+You can also specify the interface directly without the interactive prompt:
+```bash
+sudo -E .venv/bin/python3 anomaly.py -i <wireless_interface>
+```
 
 ---
 
